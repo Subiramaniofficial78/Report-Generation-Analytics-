@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% block title %}Analytics & Visualization{% endblock %}
+{% block page_title %}Interactive Analytics{% endblock %}
+{% block page_subtitle %}Filter business metrics, explore interactive Chart.js visualizations, and record KPI points{% endblock %}
+
+{% block content %}
+<!-- Filter Toolbar -->
+<div class="card card-clean mb-4">
+  <div class="card-body">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small fw-medium">Region</label>
+        <select id="filterRegion" class="form-select form-select-sm">
+          <option value="">All Regions</option>
+          {% for reg in regions %}
+            <option value="{{ reg }}">{{ reg }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-medium">Category</label>
+        <select id="filterCategory" class="form-select form-select-sm">
+          <option value="">All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat }}">{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-medium">Timeframe</label>
+        <select id="filterDays" class="form-select form-select-sm">
+          <option value="">All Time</option>
+          <option value="14">Last 14 Days</option>
+          <option value="30">Last 30 Days</option>
+          <option value="90">Last 90 Days</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-medium">KPI Metric</label>
+        <select id="filterMetric" class="form-select form-select-sm">
+          {% for m in metrics %}
+            <option value="{{ m }}">{{ m }}</option>
+          {% else %}
+            <option value="revenue">revenue</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="button" id="applyFiltersBtn" class="btn btn-primary btn-sm flex-grow-1">Apply</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#addMetricModal" title="Record Metric">
+          <i class="bi bi-plus-lg"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Dynamic KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-lg-3">
+    <div class="kpi-card p-3">
+      <div class="text-muted small">Filtered Revenue</div>
+      <div class="fs-4 fw-bold mt-1" id="kpiRevenue">$0.00</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="kpi-card p-3">
+      <div class="text-muted small">Units Sold</div>
+      <div class="fs-4 fw-bold mt-1" id="kpiUnits">0</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="kpi-card p-3">
+      <div class="text-muted small">Matching Orders</div>
+      <div class="fs-4 fw-bold mt-1" id="kpiOrders">0</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-lg-3">
+    <div class="kpi-card p-3">
+      <div class="text-muted small">Avg Order Value</div>
+      <div class="fs-4 fw-bold mt-1" id="kpiAvgOrder">$0.00</div>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive Charts Grid -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="card card-clean h-100">
+      <div class="card-header"><h6 class="mb-0 fw-semibold">Daily Sales Revenue Timeline</h6></div>
+      <div class="card-body"><div class="chart-container"><canvas id="salesTimelineChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card card-clean h-100">
+      <div class="card-header"><h6 class="mb-0 fw-semibold">Sales Rep Leaderboard</h6></div>
+      <div class="card-body"><div class="chart-container"><canvas id="repLeaderboardChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card card-clean h-100">
+      <div class="card-header"><h6 class="mb-0 fw-semibold">Selected KPI by Dimension</h6></div>
+      <div class="card-body"><div class="chart-container"><canvas id="metricDimensionChart"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card card-clean h-100">
+      <div class="card-header"><h6 class="mb-0 fw-semibold">Selected KPI Over Time</h6></div>
+      <div class="card-body"><div class="chart-container"><canvas id="metricTimelineChart"></canvas></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Recent AnalyticsData Records -->
+<div class="card card-clean">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h6 class="mb-0 fw-semibold">Recent Analytics Metric Records</h6>
+    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addMetricModal">
+      <i class="bi bi-plus-lg me-1"></i>Record Metric
+    </button>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Metric Name</th>
+          <th>Dimension</th>
+          <th>Dimension Value</th>
+          <th class="text-end">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in recent_metrics %}
+        <tr>
+          <td class="small">{{ item.date.isoformat() if item.date else '—' }}</td>
+          <td class="fw-medium">{{ item.metric_name }}</td>
+          <td class="small text-muted">{{ item.dimension }}</td>
+          <td><span class="badge bg-light text-dark border">{{ item.dimension_value }}</span></td>
+          <td class="text-end fw-semibold">{{ "{:,.2f}".format(item.metric_value or 0) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-center text-muted py-4">No analytics metrics recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add Metric Modal -->
+<div class="modal fade" id="addMetricModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="{{ url_for('main.analytics') }}" class="modal-content">
+      {{ form.hidden_tag() }}
+      <div class="modal-header">
+        <h5 class="modal-title">Record Analytics Metric</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          {{ form.metric_name.label(class="form-label small fw-medium") }}
+          {{ form.metric_name(class="form-control", placeholder="e.g., revenue, active_users") }}
+        </div>
+        <div class="mb-3">
+          {{ form.metric_value.label(class="form-label small fw-medium") }}
+          {{ form.metric_value(class="form-control", placeholder="12500.0") }}
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            {{ form.dimension.label(class="form-label small fw-medium") }}
+            {{ form.dimension(class="form-control", placeholder="channel") }}
+          </div>
+          <div class="col-6">
+            {{ form.dimension_value.label(class="form-label small fw-medium") }}
+            {{ form.dimension_value(class="form-control", placeholder="Direct Sales") }}
+          </div>
+        </div>
+        <div class="mb-3">
+          {{ form.date.label(class="form-label small fw-medium") }}
+          {{ form.date(class="form-control", type="date") }}
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        {{ form.submit(class="btn btn-primary") }}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const palette = window.ReportPulse.palette;
+  let charts = {};
+
+  function renderOrUpdate(id, type, labels, values, labelText, color) {
+    if (charts[id]) {
+      charts[id].destroy();
+    }
+    charts[id] = new Chart(document.getElementById(id), {
+      type: type,
+      data: {
+        labels: labels,
+        datasets: [{
+          label: labelText,
+          data: values,
+          backgroundColor: type === "line" ? "rgba(79, 70, 229, 0.14)" : color,
+          borderColor: Array.isArray(color) ? color : color,
+          fill: type === "line",
+          tension: 0.3,
+          borderRadius: type === "bar" ? 6 : 0,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: id === "repLeaderboardChart" ? "y" : "x",
+      }
+    });
+  }
+
+  async function loadAnalytics() {
+    const params = new URLSearchParams({
+      region: document.getElementById("filterRegion").value,
+      category: document.getElementById("filterCategory").value,
+      days: document.getElementById("filterDays").value,
+      metric: document.getElementById("filterMetric").value,
+    });
+
+    const resp = await fetch(`{{ url_for('main.api_analytics_summary') }}?${params.toString()}`);
+    const data = await resp.json();
+    if (!data.ok) return;
+
+    document.getElementById("kpiRevenue").textContent = `$${Number(data.kpis.total_revenue).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+    document.getElementById("kpiUnits").textContent = Number(data.kpis.total_units).toLocaleString();
+    document.getElementById("kpiOrders").textContent = Number(data.kpis.order_count).toLocaleString();
+    document.getElementById("kpiAvgOrder").textContent = `$${Number(data.kpis.avg_order_value).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+
+    renderOrUpdate("salesTimelineChart", "line", data.sales_timeline.labels, data.sales_timeline.values, "Revenue ($)", palette[0]);
+    renderOrUpdate("repLeaderboardChart", "bar", data.by_rep.labels, data.by_rep.values, "Revenue ($)", palette[2]);
+    renderOrUpdate("metricDimensionChart", "doughnut", data.metric_series.by_dimension.labels, data.metric_series.by_dimension.values, data.metric_series.metric_name, palette);
+    renderOrUpdate("metricTimelineChart", "bar", data.metric_series.timeline.labels, data.metric_series.timeline.values, data.metric_series.metric_name, palette[1]);
+  }
+
+  document.getElementById("applyFiltersBtn").addEventListener("click", loadAnalytics);
+  loadAnalytics();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Report Schedules{% endblock %}
+{% block page_title %}Report Scheduling{% endblock %}
+{% block page_subtitle %}Automate recurring PDF/Excel/CSV/JSON report generation and email delivery via Celery{% endblock %}
+
+{% block content %}
+<div class="card card-clean">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h6 class="mb-0 fw-semibold">Configured Schedules</h6>
+    <div class="d-flex gap-2">
+      <form method="POST" action="{{ url_for('main.process_due_schedules') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-arrow-repeat me-1"></i>Process Due Schedules
+        </button>
+      </form>
+      <a href="{{ url_for('main.create_schedule') }}" class="btn btn-sm btn-primary">
+        <i class="bi bi-plus-lg me-1"></i>New Schedule
+      </a>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Schedule Name</th>
+          <th>Template</th>
+          <th>Format</th>
+          <th>Cadence</th>
+          <th>Recipients</th>
+          <th>Next Run (UTC)</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sched in schedules %}
+        <tr>
+          <td class="fw-semibold">{{ sched.name }}</td>
+          <td class="small">{{ sched.template.name if sched.template else 'N/A' }}</td>
+          <td><span class="badge bg-light text-dark border text-uppercase">{{ sched.format }}</span></td>
+          <td class="small">
+            <span class="text-capitalize fw-medium">{{ sched.frequency }}</span>
+            at <code>{{ sched.time or '09:00' }}</code>
+          </td>
+          <td class="small text-muted">
+            {% set recips = sched.get_recipients() %}
+            {{ recips|join(', ') if recips else 'None (archive only)' }}
+          </td>
+          <td class="small">
+            {{ sched.next_run.strftime('%Y-%m-%d %H:%M') if sched.next_run else '—' }}
+            {% if sched.last_run %}
+              <div class="text-muted" style="font-size: 0.72rem;">Last: {{ sched.last_run.strftime('%Y-%m-%d %H:%M') }}</div>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge {% if sched.is_active %}bg-success{% else %}bg-secondary{% endif %}">
+              {{ 'Active' if sched.is_active else 'Paused' }}
+            </span>
+          </td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <form method="POST" action="{{ url_for('main.run_schedule_now', schedule_id=sched.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-success" title="Run Now"><i class="bi bi-play-fill"></i></button>
+              </form>
+              <form method="POST" action="{{ url_for('main.toggle_schedule', schedule_id=sched.id) }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-warning" title="{{ 'Pause' if sched.is_active else 'Activate' }}">
+                  <i class="bi {% if sched.is_active %}bi-pause-fill{% else %}bi-check-lg{% endif %}"></i>
+                </button>
+              </form>
+              <a href="{{ url_for('main.edit_schedule', schedule_id=sched.id) }}" class="btn btn-outline-secondary" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <form method="POST" action="{{ url_for('main.delete_schedule', schedule_id=sched.id) }}" class="d-inline"
+                    onsubmit="return confirm('Delete this schedule?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-muted py-5">
+            No schedules configured yet. <a href="{{ url_for('main.create_schedule') }}">Create your first schedule</a>.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

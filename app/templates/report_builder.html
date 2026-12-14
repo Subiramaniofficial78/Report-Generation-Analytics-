@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+{% block title %}Custom Report Builder{% endblock %}
+{% block page_title %}Custom Report Builder{% endblock %}
+{% block page_subtitle %}Choose a data source, pick columns, build filters, preview live data, and export{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <!-- Builder Configuration Panel -->
+  <div class="col-lg-5">
+    <div class="card card-clean">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-semibold">Report Configuration</h6>
+        {% if templates %}
+        <div class="dropdown">
+          <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown">
+            Load Template
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            {% for tmpl in templates %}
+            <li>
+              <a class="dropdown-item" href="{{ url_for('main.report_builder', template_id=tmpl.id) }}">
+                {{ tmpl.name }}
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <form id="reportBuilderForm" method="POST" action="{{ url_for('main.generate_report') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="fields_json" id="fieldsJsonInput">
+          <input type="hidden" name="filters_json" id="filtersJsonInput">
+
+          <div class="mb-3">
+            <label class="form-label fw-medium small">Report Name</label>
+            <input type="text" name="report_name" id="reportNameInput" class="form-control"
+              value="{{ selected_template.name if selected_template else 'Custom Sales & Analytics Report' }}" required>
+          </div>
+
+          <div class="row g-2 mb-3">
+            <div class="col-md-7">
+              <label class="form-label fw-medium small">Data Source</label>
+              <select name="data_source_id" id="dataSourceSelect" class="form-select" required>
+                {% for ds in data_sources %}
+                  <option value="{{ ds.id }}"
+                    {% if selected_template and selected_template.data_source_id == ds.id %}selected{% endif %}>
+                    {{ ds.name }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-5">
+              <label class="form-label fw-medium small">Export Format</label>
+              <select name="format" id="formatSelect" class="form-select">
+                <option value="pdf">PDF (ReportLab)</option>
+                <option value="excel">Excel (OpenPyXL)</option>
+                <option value="csv">CSV</option>
+                <option value="json">JSON</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Fields Picker -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label fw-medium small mb-0">Fields / Columns</label>
+              <div>
+                <button type="button" class="btn btn-link btn-sm p-0 me-2" id="selectAllFieldsBtn">Select All</button>
+                <button type="button" class="btn btn-link btn-sm p-0 text-secondary" id="clearFieldsBtn">Clear</button>
+              </div>
+            </div>
+            <div id="fieldsContainer" class="border rounded p-2 bg-light" style="max-height: 170px; overflow-y: auto;"></div>
+          </div>
+
+          <!-- Dynamic Filters -->
+          <div class="mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label fw-medium small mb-0">Filters</label>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="addFilterBtn">
+                <i class="bi bi-plus-lg me-1"></i>Add Filter
+              </button>
+            </div>
+            <div id="filtersContainer" class="d-flex flex-column gap-2"></div>
+          </div>
+
+          <!-- Sorting -->
+          <div class="row g-2 mb-3">
+            <div class="col-7">
+              <label class="form-label fw-medium small">Sort By</label>
+              <select name="sort_by" id="sortBySelect" class="form-select"></select>
+            </div>
+            <div class="col-5">
+              <label class="form-label fw-medium small">Order</label>
+              <select name="sort_order" id="sortOrderSelect" class="form-select">
+                <option value="asc" {% if selected_template and selected_template.sort_order == 'asc' %}selected{% endif %}>Ascending</option>
+                <option value="desc" {% if selected_template and selected_template.sort_order == 'desc' %}selected{% endif %}>Descending</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Save as Template -->
+          <div class="border rounded p-2 mb-3 bg-light">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="save_template" id="saveTemplateCheck">
+              <label class="form-check-label small fw-medium" for="saveTemplateCheck">
+                Save configuration as reusable Report Template
+              </label>
+            </div>
+            <div id="templateMetaFields" class="mt-2 d-none">
+              <input type="text" name="template_name" class="form-control form-control-sm mb-2" placeholder="Template name">
+              <input type="text" name="template_description" class="form-control form-control-sm" placeholder="Short description">
+            </div>
+          </div>
+
+          <!-- Optional Immediate Email Delivery -->
+          <div class="mb-3">
+            <label class="form-label fw-medium small">Optional: Email Report After Generation</label>
+            <input type="text" name="recipient_emails" class="form-control form-control-sm"
+              placeholder="comma-separated emails (optional)">
+          </div>
+
+          <div class="d-flex gap-2">
+            <button type="button" id="previewBtn" class="btn btn-outline-secondary flex-grow-1">
+              <i class="bi bi-eye me-1"></i> Preview Data
+            </button>
+            <button type="submit" class="btn btn-primary flex-grow-1 fw-semibold">
+              <i class="bi bi-file-earmark-check me-1"></i> Generate Report
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Preview Panel -->
+  <div class="col-lg-7">
+    <div class="card card-clean h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <div>
+          <h6 class="mb-0 fw-semibold">Live Data Preview</h6>
+          <small class="text-muted" id="previewMeta">Click "Preview Data" to inspect matching records (up to 50 rows)</small>
+        </div>
+        <span class="badge bg-primary-subtle text-primary" id="previewCountBadge">0 rows</span>
+      </div>
+      <div class="card-body">
+        <div id="summaryStatsRow" class="row g-2 mb-3"></div>
+        <div id="previewAlert" class="alert alert-danger d-none"></div>
+        <div class="table-responsive" style="max-height: 480px;">
+          <table class="table table-sm table-striped table-hover align-middle" id="previewTable">
+            <thead></thead>
+            <tbody>
+              <tr>
+                <td class="text-muted text-center py-5">Select fields and click <strong>Preview Data</strong>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const dataSources = {{ data_sources|tojson }};
+  const preloadedTemplate = {{ selected_template|tojson }};
+
+  const dsSelect = document.getElementById("dataSourceSelect");
+  const fieldsContainer = document.getElementById("fieldsContainer");
+  const filtersContainer = document.getElementById("filtersContainer");
+  const sortBySelect = document.getElementById("sortBySelect");
+  const sortOrderSelect = document.getElementById("sortOrderSelect");
+  const saveTemplateCheck = document.getElementById("saveTemplateCheck");
+  const templateMetaFields = document.getElementById("templateMetaFields");
+
+  saveTemplateCheck.addEventListener("change", function () {
+    templateMetaFields.classList.toggle("d-none", !this.checked);
+  });
+
+  function getCurrentSource() {
+    const id = parseInt(dsSelect.value, 10);
+    return dataSources.find((ds) => ds.id === id) || dataSources[0];
+  }
+
+  function renderFieldsAndSort(selectedFields, selectedSortBy) {
+    const src = getCurrentSource();
+    if (!src) return;
+    fieldsContainer.innerHTML = "";
+    sortBySelect.innerHTML = '<option value="">Default (ID desc)</option>';
+
+    src.fields.forEach((f) => {
+      const checked = !selectedFields || selectedFields.length === 0 || selectedFields.includes(f.name);
+      const colDiv = document.createElement("div");
+      colDiv.className = "form-check form-check-inline me-3 mb-1";
+      colDiv.innerHTML = `
+        <input class="form-check-input field-checkbox" type="checkbox" value="${f.name}" id="fld_${f.name}" ${checked ? "checked" : ""}>
+        <label class="form-check-label small" for="fld_${f.name}">${f.label}</label>
+      `;
+      fieldsContainer.appendChild(colDiv);
+
+      const opt = document.createElement("option");
+      opt.value = f.name;
+      opt.textContent = f.label;
+      if (selectedSortBy && selectedSortBy === f.name) opt.selected = true;
+      sortBySelect.appendChild(opt);
+    });
+  }
+
+  function addFilterRow(initial = {}) {
+    const src = getCurrentSource();
+    if (!src) return;
+    const row = document.createElement("div");
+    row.className = "row g-1 align-items-center filter-row";
+
+    const fieldOpts = src.fields
+      .map((f) => `<option value="${f.name}" ${initial.field === f.name ? "selected" : ""}>${f.label}</option>`)
+      .join("");
+    const operators = [
+      ["equals", "Equals"],
+      ["not_equals", "Not Equals"],
+      ["contains", "Contains"],
+      ["gt", ">"],
+      ["gte", ">="],
+      ["lt", "<"],
+      ["lte", "<="],
+    ];
+    const opOpts = operators
+      .map(([val, lbl]) => `<option value="${val}" ${initial.operator === val ? "selected" : ""}>${lbl}</option>`)
+      .join("");
+
+    row.innerHTML = `
+      <div class="col-4"><select class="form-select form-select-sm filter-field">${fieldOpts}</select></div>
+      <div class="col-3"><select class="form-select form-select-sm filter-op">${opOpts}</select></div>
+      <div class="col-4"><input type="text" class="form-control form-control-sm filter-val" value="${initial.value || ""}" placeholder="Value"></div>
+      <div class="col-1 text-end"><button type="button" class="btn btn-sm btn-outline-danger remove-filter-btn">&times;</button></div>
+    `;
+    row.querySelector(".remove-filter-btn").addEventListener("click", () => row.remove());
+    filtersContainer.appendChild(row);
+  }
+
+  function collectState() {
+    const fields = Array.from(document.querySelectorAll(".field-checkbox:checked")).map((cb) => cb.value);
+    const filters = Array.from(document.querySelectorAll(".filter-row")).map((row) => ({
+      field: row.querySelector(".filter-field").value,
+      operator: row.querySelector(".filter-op").value,
+      value: row.querySelector(".filter-val").value,
+    })).filter((f) => f.value !== "");
+
+    return {
+      data_source_id: parseInt(dsSelect.value, 10),
+      fields: fields,
+      filters: filters,
+      sort_by: sortBySelect.value || null,
+      sort_order: sortOrderSelect.value,
+    };
+  }
+
+  document.getElementById("selectAllFieldsBtn").addEventListener("click", () => {
+    document.querySelectorAll(".field-checkbox").forEach((cb) => (cb.checked = true));
+  });
+  document.getElementById("clearFieldsBtn").addEventListener("click", () => {
+    document.querySelectorAll(".field-checkbox").forEach((cb) => (cb.checked = false));
+  });
+  document.getElementById("addFilterBtn").addEventListener("click", () => addFilterRow());
+
+  dsSelect.addEventListener("change", () => {
+    filtersContainer.innerHTML = "";
+    renderFieldsAndSort([], null);
+  });
+
+  document.getElementById("reportBuilderForm").addEventListener("submit", function () {
+    const state = collectState();
+    document.getElementById("fieldsJsonInput").value = JSON.stringify(state.fields);
+    document.getElementById("filtersJsonInput").value = JSON.stringify(state.filters);
+  });
+
+  async function runPreview() {
+    const state = collectState();
+    const alertEl = document.getElementById("previewAlert");
+    alertEl.classList.add("d-none");
+
+    const resp = await fetch("{{ url_for('main.api_preview_report') }}", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": window.ReportPulse.getCsrfToken(),
+      },
+      body: JSON.stringify(state),
+    });
+    const data = await resp.json();
+    if (!data.ok) {
+      alertEl.textContent = data.error || "Preview failed";
+      alertEl.classList.remove("d-none");
+      return;
+    }
+
+    document.getElementById("previewCountBadge").textContent = `${data.total_rows} rows`;
+
+    // Render summary cards
+    const summaryRow = document.getElementById("summaryStatsRow");
+    summaryRow.innerHTML = "";
+    Object.entries(data.summary || {}).slice(0, 4).forEach(([label, stats]) => {
+      const col = document.createElement("div");
+      col.className = "col-6 col-md-3";
+      col.innerHTML = `
+        <div class="border rounded p-2 bg-light">
+          <div class="text-muted small text-truncate">${label}</div>
+          <div class="fw-bold">${Number(stats.sum).toLocaleString()}</div>
+          <div class="text-muted" style="font-size: 0.72rem;">Avg: ${Number(stats.mean).toLocaleString()}</div>
+        </div>
+      `;
+      summaryRow.appendChild(col);
+    });
+
+    // Render table
+    const thead = document.querySelector("#previewTable thead");
+    const tbody = document.querySelector("#previewTable tbody");
+    thead.innerHTML = `<tr>${data.columns.map((c) => `<th>${c.label}</th>`).join("")}</tr>`;
+    if (data.rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${data.columns.length}" class="text-center text-muted py-4">No matching records found.</td></tr>`;
+    } else {
+      tbody.innerHTML = data.rows
+        .map((r) => `<tr>${data.columns.map((c) => `<td>${r[c.name] ?? ""}</td>`).join("")}</tr>`)
+        .join("");
+    }
+  }
+
+  document.getElementById("previewBtn").addEventListener("click", runPreview);
+
+  // Initialize from preloaded template or defaults
+  if (preloadedTemplate) {
+    renderFieldsAndSort(preloadedTemplate.fields, preloadedTemplate.sort_by);
+    (preloadedTemplate.filters || []).forEach((f) => addFilterRow(f));
+  } else {
+    renderFieldsAndSort([], null);
+  }
+  runPreview();
+});
+</script>
+{% endblock %}

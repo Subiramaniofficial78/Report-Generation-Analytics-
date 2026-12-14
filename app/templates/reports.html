@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Export History{% endblock %}
+{% block page_title %}Export History{% endblock %}
+{% block page_subtitle %}Track generated PDF, Excel, CSV, and JSON reports, download counts, and delivery status{% endblock %}
+
+{% block content %}
+<div class="card card-clean">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <form method="GET" class="d-flex flex-wrap align-items-center gap-2">
+      <select name="format" class="form-select form-select-sm" style="width: auto;">
+        <option value="">All Formats</option>
+        {% for fmt in ['pdf', 'excel', 'csv', 'json'] %}
+          <option value="{{ fmt }}" {% if fmt_filter == fmt %}selected{% endif %}>{{ fmt|upper }}</option>
+        {% endfor %}
+      </select>
+      <select name="status" class="form-select form-select-sm" style="width: auto;">
+        <option value="">All Statuses</option>
+        {% for st in ['completed', 'pending', 'generating', 'failed'] %}
+          <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st|capitalize }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
+      {% if fmt_filter or status_filter %}
+        <a href="{{ url_for('main.list_reports') }}" class="btn btn-sm btn-link text-secondary">Reset</a>
+      {% endif %}
+    </form>
+    <a href="{{ url_for('main.report_builder') }}" class="btn btn-sm btn-primary">
+      <i class="bi bi-plus-lg me-1"></i>Generate New Report
+    </a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Report Name</th>
+          <th>Format</th>
+          <th>Status</th>
+          <th>File Size</th>
+          <th>Downloads</th>
+          <th>Generated At (UTC)</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rpt in reports %}
+        <tr>
+          <td class="text-muted small">{{ rpt.id }}</td>
+          <td>
+            <a href="{{ url_for('main.report_detail', report_id=rpt.id) }}" class="fw-semibold text-decoration-none">
+              {{ rpt.name }}
+            </a>
+            {% if rpt.template %}
+              <div class="small text-muted">Template: {{ rpt.template.name }}</div>
+            {% endif %}
+          </td>
+          <td><span class="badge bg-light text-dark border text-uppercase">{{ rpt.format }}</span></td>
+          <td>
+            <span class="badge {% if rpt.status == 'completed' %}bg-success{% elif rpt.status == 'failed' %}bg-danger{% else %}bg-warning text-dark{% endif %}">
+              {{ rpt.status }}
+            </span>
+          </td>
+          <td class="small">{{ rpt.human_file_size }}</td>
+          <td><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ rpt.download_count or 0 }}</span></td>
+          <td class="small text-muted">
+            {{ (rpt.generated_at or rpt.created_at).strftime('%Y-%m-%d %H:%M:%S') if (rpt.generated_at or rpt.created_at) else '—' }}
+          </td>
+          <td class="text-end">
+            <div class="btn-group btn-group-sm">
+              <a href="{{ url_for('main.report_detail', report_id=rpt.id) }}" class="btn btn-outline-secondary" title="Details & Email">
+                <i class="bi bi-envelope"></i>
+              </a>
+              {% if rpt.status == 'completed' %}
+              <a href="{{ url_for('main.download_report', report_id=rpt.id) }}" class="btn btn-outline-primary" title="Download">
+                <i class="bi bi-download"></i>
+              </a>
+              {% endif %}
+              <form method="POST" action="{{ url_for('main.delete_report', report_id=rpt.id) }}" class="d-inline"
+                    onsubmit="return confirm('Delete this report?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-center text-muted py-5">
+            No reports match your filter. <a href="{{ url_for('main.report_builder') }}">Create one now</a>.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

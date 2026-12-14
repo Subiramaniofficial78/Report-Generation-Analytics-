@@ -1,0 +1,15 @@
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+instance/
+*.db
+*.sqlite3
+generated_reports/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
