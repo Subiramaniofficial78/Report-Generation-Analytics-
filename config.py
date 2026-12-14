@@ -23,7 +23,7 @@ class Config:
     DEFAULT_MYSQL_URI = (
         "mysql+pymysql://report_user:your_password@localhost:3306/report_db?charset=utf8mb4"
     )
-    USE_SQLITE_FALLBACK = _as_bool(os.environ.get("USE_SQLITE_FALLBACK"), default=False)
+    USE_SQLITE_FALLBACK = _as_bool(os.environ.get("USE_SQLITE_FALLBACK"), default=True)
     SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL") or (
         f"sqlite:///{os.path.join(BASE_DIR, 'instance', 'report_db.sqlite')}"
         if USE_SQLITE_FALLBACK
