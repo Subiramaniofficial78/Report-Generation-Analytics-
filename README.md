@@ -58,85 +58,87 @@ c:\task3\
 ```
 
 ---
+## Setup & Installation (Windows – VS Code)
 
-## Setup & Installation
-
-### 1. Virtual Environment & Dependencies
-
-```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-### 2. MySQL Database Configuration
-
-Start MySQL Server and run the provided initialization script:
+### 1. Clone the Repository
 
 ```powershell
-mysql -u root -p < database/init_mysql.sql
+git clone https://github.com/Subiramaniofficial78/Report-Generation-Analytics-.git
+cd Report-Generation-Analytics-
 ```
 
-Or run the SQL manually in MySQL:
+### 2. Create and Activate Virtual Environment
 
-```sql
-CREATE DATABASE IF NOT EXISTS report_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'report_user'@'localhost' IDENTIFIED BY 'your_password';
-GRANT ALL PRIVILEGES ON report_db.* TO 'report_user'@'localhost';
-FLUSH PRIVILEGES;
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-Copy `.env.example` to `.env` and update your MySQL credentials, `SECRET_KEY`, `MAIL_*` SMTP credentials, and Redis URL:
+### 3. Install Dependencies
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+### 4. Configure SQLite Database (No MySQL Required)
+
+Copy the environment configuration file:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-> **Local preview without MySQL:** If you do not have a MySQL server running yet, set `USE_SQLITE_FALLBACK=true` in `.env` to run locally with SQLite (`instance/report_db.sqlite`).
+Open `.env` and configure the following values for local development:
 
-### 3. Initialize & Seed Database
-
-```powershell
-$env:FLASK_APP = "run.py"
-flask init-db
-flask seed-db
+```env
+FLASK_ENV=development
+SECRET_KEY=change-this-to-a-secure-secret-key
+DATABASE_URL=sqlite:///report.db
+USE_SQLITE_FALLBACK=false
 ```
 
-Or via Python shell:
+SQLite is used for local development. A running MySQL server is not required.
 
-```python
-from app import create_app, db
-app = create_app()
-with app.app_context():
-    db.create_all()
-```
-
-### 4. Run the Application
-
-**Flask Web Server:**
+### 5. Run the Application
 
 ```powershell
 python run.py
 ```
 
-Open `http://127.0.0.1:5000` and sign in with the seeded demo account:
+The application automatically creates the database tables and loads demo data when it starts.
+
+Open the application in your browser:
+
+[**http://127.0.0.1:5000**](http://127.0.0.1:5000)
+
+### 6. Demo Login Credentials
+
 - **Username:** `admin`
 - **Password:** `Admin@123`
 
-**Celery Worker & Beat Scheduler (optional for async background execution with Redis):**
+### 7. Access from a Mobile Phone (Optional)
+
+Make sure your computer and mobile phone are connected to the same Wi-Fi network.
+
+Find your computer's IPv4 address using:
 
 ```powershell
-# Terminal 1: Redis server
-redis-server
-
-# Terminal 2: Celery worker
-celery -A celery_app.celery worker --loglevel=info
-
-# Terminal 3: Celery Beat periodic scheduler
-celery -A celery_app.celery beat --loglevel=info
+ipconfig
 ```
 
----
+Open the following URL on your phone, replacing the IP address with your computer's IPv4 address:
+
+```text
+http://YOUR_IPV4_ADDRESS:5000
+```
+
+### 8. Stop the Application
+
+Press `CTRL + C` in the VS Code terminal.
+
+**Note:** Redis and Celery are optional for background scheduling tasks. The local Flask application can be started using `python run.py` without starting Redis or Celery.
+
+
 
 ## Running Tests
 
